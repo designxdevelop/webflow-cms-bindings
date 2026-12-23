@@ -1,6 +1,6 @@
 # VS Code Marketplace Publishing
 
-Use this checklist when publishing `webflow-cms-binding-highlighter` to the VS Code Marketplace.
+Use this checklist when publishing `webflow-cms-binding-highlighter` to the VS Code Marketplace. Run the commands in the `vscode/` directory.
 
 ## One-Time Setup
 

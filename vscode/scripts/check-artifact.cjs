@@ -24,7 +24,8 @@ try {
   check(listed);
   check(files);
   execFileSync('unzip', ['-q', artifact, '-d', temp]);
-  const extension = path.join(temp, 'extension');
+  // Node resolves symlinks such as /var -> /private/var when loading modules.
+  const extension = fs.realpathSync(path.join(temp, 'extension'));
   const probe = `
     const assert = require('node:assert/strict');
     const Module = require('node:module');
@@ -36,7 +37,7 @@ try {
     assert.equal(typeof entry.activate, 'function');
     assert.equal(typeof entry.deactivate, 'function');
     const parserPath = require.resolve('jsonc-parser', { paths: [root] });
-    assert(parserPath.startsWith(root + '/node_modules/'));
+    assert(parserPath.startsWith(${JSON.stringify(path.join(extension, 'node_modules') + path.sep)}));
     assert.deepEqual(require(parserPath).parse('{"@type":"Product"}'), { '@type': 'Product' });
   `;
   const env = { ...process.env }; delete env.NODE_PATH;

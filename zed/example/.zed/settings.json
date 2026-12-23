@@ -1,0 +1,5 @@
+{
+  "file_types": { "JSON": ["*.jsonld"] },
+  "inlay_hints": { "enabled": true, "show_other_hints": true, "show_background": true },
+  "semantic_tokens": "combined"
+}

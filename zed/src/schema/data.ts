@@ -1,0 +1,76 @@
+import schema from "../../data/schemaorg.json";
+import googleRequired from "../../data/googleRequired.json";
+
+export interface SchemaTypeInfo {
+  parents: string[];
+  properties: string[];
+}
+
+export interface SchemaPropertyInfo {
+  expectedTypes: string[];
+  comment: string;
+}
+
+export interface SchemaGraph {
+  types: Record<string, SchemaTypeInfo>;
+  properties: Record<string, SchemaPropertyInfo>;
+}
+
+export interface GoogleRequirements {
+  required: string[];
+  recommended: string[];
+}
+
+export interface SchemaData {
+  schema: SchemaGraph;
+  googleRequired: Record<string, GoogleRequirements>;
+}
+
+// Schema names come from document text. Only match entries in the data.
+export const schemaData: SchemaData = {
+  schema: {
+    types: Object.assign(Object.create(null), schema.types),
+    properties: Object.assign(Object.create(null), schema.properties),
+  },
+  googleRequired: Object.assign(Object.create(null), googleRequired),
+};
+
+export function getAllPropertiesForType(data: SchemaData, typeName: string): Set<string> {
+  const out = new Set<string>(["@context", "@type", "@id"]);
+  const seen = new Set<string>();
+  const stack = [typeName];
+
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    const info = data.schema.types[current];
+    if (!info) {
+      continue;
+    }
+    for (const prop of info.properties) {
+      out.add(prop);
+    }
+    for (const parent of info.parents) {
+      stack.push(parent);
+    }
+  }
+
+  return out;
+}
+
+export function getGoogleRequirementsForType(
+  data: SchemaData,
+  typeName: string,
+): GoogleRequirements | undefined {
+  const names = [typeName, ...(data.schema.types[typeName]?.parents ?? [])];
+  for (const name of names) {
+    const requirements = data.googleRequired[name];
+    if (requirements) {
+      return requirements;
+    }
+  }
+  return undefined;
+}

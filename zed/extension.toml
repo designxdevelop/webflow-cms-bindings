@@ -1,0 +1,23 @@
+id = "webflow-cms-bindings"
+name = "Webflow CMS Bindings"
+version = "0.1.0"
+schema_version = 1
+repository = "https://github.com/designxdevelop/webflow-cms-bindings"
+authors = ["Austin Thesing"]
+description = "Decode Webflow CMS fields and check JSON-LD with Schema.org completions and quick fixes."
+
+[lib]
+kind = "Rust"
+version = "0.7.0"
+
+[language_servers.webflow-cms-bindings]
+name = "Webflow CMS Bindings"
+languages = ["HTML", "JSON", "JSONC", "JavaScript", "TypeScript", "TSX"]
+
+[language_servers.webflow-cms-bindings.language_ids]
+HTML = "html"
+JSON = "json"
+JSONC = "jsonc"
+JavaScript = "javascript"
+TypeScript = "typescript"
+TSX = "typescriptreact"

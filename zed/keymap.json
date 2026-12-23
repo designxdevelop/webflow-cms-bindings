@@ -1,0 +1,40 @@
+[
+  {
+    "context": "Editor && mode == full && (extension == html || extension == htm || extension == json || extension == jsonc || extension == jsonld || extension == js || extension == jsx || extension == ts || extension == tsx)",
+    "bindings": {
+      "cmd-alt-shift-b": [
+        "workspace::SendKeystrokes",
+        "cmd-f cmd-f ctrl-alt-cmd-7 ctrl-alt-cmd-6"
+      ]
+    }
+  },
+  {
+    "context": "BufferSearchBar && !in_replace > Editor",
+    "bindings": {
+      "ctrl-alt-cmd-6": "search::ToggleRegex",
+      "ctrl-alt-cmd-7": [
+        "editor::InsertSnippet",
+        {
+          "snippet": "\\\\{\\\\{wf\\\\s*\\\\{\\\\s*&quot;path&quot;\\\\s*:\\\\s*&quot;|&quot;\\\\s*,\\\\s*&quot;type&quot;\\\\s*:\\\\s*&quot;[^&{\\}\\\\r\\\\n]*&quot;\\\\\\\\?\\\\s*\\\\\\}\\\\s*\\\\\\}\\\\\\}"
+        }
+      ],
+      "cmd-alt-shift-b": [
+        "workspace::SendKeystrokes",
+        "alt-enter ctrl-alt-cmd-8 ctrl-alt-cmd-9 ctrl-alt-cmd-0 escape escape"
+      ]
+    }
+  },
+  {
+    "context": "Pane && buffer_search_deployed > Editor && mode == full && multiple_selections",
+    "bindings": {
+      "ctrl-alt-cmd-8": "editor::FoldSelectedRanges"
+    }
+  },
+  {
+    "context": "Pane && buffer_search_deployed",
+    "bindings": {
+      "ctrl-alt-cmd-9": "search::ToggleRegex",
+      "ctrl-alt-cmd-0": "buffer_search::Dismiss"
+    }
+  }
+]

@@ -6,7 +6,8 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/austin-thesing/vscode-wf-cms-bindings.git"
+    "url": "https://github.com/designxdevelop/webflow-cms-bindings.git",
+    "directory": "vscode"
   },
   "publisher": "austin-thesing",
   "engines": {

@@ -1,0 +1,27 @@
+{
+  "name": "zed-wf-cms-bindings",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/designxdevelop/webflow-cms-bindings.git",
+    "directory": "zed"
+  },
+  "scripts": {
+    "bundle": "esbuild src/server.ts --platform=node --main-fields=module,main --target=node18 --bundle --outfile=dist/server.cjs",
+    "build": "npm run bundle && cargo build --locked --release --target wasm32-wasip2 && cp target/wasm32-wasip2/release/zed_webflow_cms_bindings.wasm extension.wasm",
+    "test": "npm run bundle && tsc && node --test build/test/*.test.js"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1",
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.12"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.27.0",
+    "typescript": "^5.9.3",
+    "vscode-jsonrpc": "^8.2.0"
+  }
+}

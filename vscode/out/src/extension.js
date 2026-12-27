@@ -38,6 +38,7 @@ exports.deactivate = deactivate;
 const vscode = __importStar(require("vscode"));
 const webflowBindings_1 = require("./webflowBindings");
 const diagnostics_1 = require("./diagnostics");
+const documentState_1 = require("./documentState");
 const locator_1 = require("./jsonld/locator");
 const parser_1 = require("./jsonld/parser");
 const data_1 = require("./schema/data");
@@ -53,8 +54,7 @@ const KEY_RECOMMEND_ENABLED = "recommend.enabled";
 const KEY_RECOMMEND_INCLUDE_GOOGLE_REQUIRED = "recommend.includeGoogleRequired";
 let highlightDecorationType;
 let pillDecorationType;
-const debounceTimers = new Map();
-const parsedRegionCache = new Map();
+const documentState = new documentState_1.DocumentStateManager();
 function activate(context) {
     const schemaData = (0, data_1.loadSchemaData)(context.extensionPath);
     const diagnostics = vscode.languages.createDiagnosticCollection("webflow-cms-bindings");
@@ -124,13 +124,10 @@ function activate(context) {
             return;
         }
         const uri = document.uri.toString();
-        const existing = debounceTimers.get(uri);
-        if (existing) {
-            clearTimeout(existing);
-        }
-        const ms = Math.max(0, getDebounceMs());
-        debounceTimers.set(uri, setTimeout(() => {
-            debounceTimers.delete(uri);
+        documentState.schedule(uri, getDebounceMs(), () => {
+            if (document.isClosed) {
+                return;
+            }
             const editor = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === uri);
             if (editor) {
                 refresh(editor);
@@ -138,7 +135,7 @@ function activate(context) {
             else {
                 refreshSchemaDiagnostics(document, diagnostics, schemaData);
             }
-        }, ms));
+        });
     };
     context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor((editor) => {
         refresh(editor);
@@ -148,6 +145,11 @@ function activate(context) {
     }));
     context.subscriptions.push(vscode.workspace.onDidChangeTextDocument((ev) => {
         scheduleRefresh(ev.document);
+    }));
+    context.subscriptions.push(vscode.workspace.onDidCloseTextDocument((document) => {
+        documentState.closeDocument(document.uri.toString(), () => {
+            diagnostics.delete(document.uri);
+        });
     }));
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((ev) => {
         if (ev.affectsConfiguration(CONFIG_SECTION)) {
@@ -161,10 +163,7 @@ function activate(context) {
     context.subscriptions.push(registerCodeActionProvider(schemaData));
     context.subscriptions.push({
         dispose: () => {
-            for (const t of debounceTimers.values()) {
-                clearTimeout(t);
-            }
-            debounceTimers.clear();
+            documentState.clearAll();
         },
     });
     context.subscriptions.push(vscode.commands.registerCommand("webflowCmsBindings.toggleHighlights", async () => {
@@ -203,10 +202,7 @@ function activate(context) {
     refresh(vscode.window.activeTextEditor);
 }
 function deactivate() {
-    for (const t of debounceTimers.values()) {
-        clearTimeout(t);
-    }
-    debounceTimers.clear();
+    documentState.clearAll();
 }
 function getEnabled() {
     return vscode.workspace.getConfiguration(CONFIG_SECTION).get(KEY_ENABLED) ?? true;
@@ -252,13 +248,19 @@ function shouldDecorateDocument(document) {
     return allow.includes(document.languageId);
 }
 function refreshSchemaDiagnostics(document, collection, data) {
+    if (document.isClosed) {
+        documentState.closeDocument(document.uri.toString(), () => {
+            collection.delete(document.uri);
+        });
+        return;
+    }
     if (!shouldDecorateDocument(document) || !getValidateEnabled()) {
         collection.delete(document.uri);
-        parsedRegionCache.delete(document.uri.toString());
+        documentState.deleteParsedRegions(document.uri.toString());
         return;
     }
     const result = (0, diagnostics_1.buildSchemaDiagnostics)(document, data, getValidateSeverity(), getIncludeGoogleRequired());
-    parsedRegionCache.set(document.uri.toString(), result.parsedRegions);
+    documentState.setParsedRegions(document, result.parsedRegions);
     collection.set(document.uri, result.diagnostics);
 }
 function registerCompletionProvider(schemaData) {
@@ -314,14 +316,7 @@ function registerCodeActionProvider(schemaData) {
     }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] });
 }
 function getParsedRegions(document) {
-    const key = document.uri.toString();
-    const cached = parsedRegionCache.get(key);
-    if (cached) {
-        return cached;
-    }
-    const parsed = (0, parser_1.parseJsonLdRegions)((0, locator_1.findJsonLdRegions)(document.getText(), document.languageId, document.fileName));
-    parsedRegionCache.set(key, parsed);
-    return parsed;
+    return documentState.getParsedRegions(document, () => (0, parser_1.parseJsonLdRegions)((0, locator_1.findJsonLdRegions)(document.getText(), document.languageId, document.fileName)));
 }
 function toDecoration(document, match, mode) {
     const startPos = document.positionAt(match.start);

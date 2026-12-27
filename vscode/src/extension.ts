@@ -5,6 +5,7 @@ import {
   WebflowBindingMatch,
 } from "./webflowBindings";
 import { buildSchemaDiagnostics } from "./diagnostics";
+import { DocumentStateManager } from "./documentState";
 import { findJsonLdRegions } from "./jsonld/locator";
 import { parseJsonLdRegions, ParsedJsonLdRegion } from "./jsonld/parser";
 import { loadSchemaData, SchemaData } from "./schema/data";
@@ -28,8 +29,7 @@ type DisplayMode = "highlight" | "pill";
 
 let highlightDecorationType: vscode.TextEditorDecorationType | undefined;
 let pillDecorationType: vscode.TextEditorDecorationType | undefined;
-const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const parsedRegionCache = new Map<string, ParsedJsonLdRegion[]>();
+const documentState = new DocumentStateManager();
 
 export function activate(context: vscode.ExtensionContext): void {
   const schemaData = loadSchemaData(context.extensionPath);
@@ -113,26 +113,19 @@ export function activate(context: vscode.ExtensionContext): void {
     }
 
     const uri = document.uri.toString();
-    const existing = debounceTimers.get(uri);
-    if (existing) {
-      clearTimeout(existing);
-    }
-
-    const ms = Math.max(0, getDebounceMs());
-    debounceTimers.set(
-      uri,
-      setTimeout(() => {
-        debounceTimers.delete(uri);
-        const editor = vscode.window.visibleTextEditors.find(
-          (e) => e.document.uri.toString() === uri,
-        );
-        if (editor) {
-          refresh(editor);
-        } else {
-          refreshSchemaDiagnostics(document, diagnostics, schemaData);
-        }
-      }, ms),
-    );
+    documentState.schedule(uri, getDebounceMs(), () => {
+      if (document.isClosed) {
+        return;
+      }
+      const editor = vscode.window.visibleTextEditors.find(
+        (e) => e.document.uri.toString() === uri,
+      );
+      if (editor) {
+        refresh(editor);
+      } else {
+        refreshSchemaDiagnostics(document, diagnostics, schemaData);
+      }
+    });
   };
 
   context.subscriptions.push(
@@ -154,6 +147,14 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      documentState.closeDocument(document.uri.toString(), () => {
+        diagnostics.delete(document.uri);
+      });
+    }),
+  );
+
+  context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((ev) => {
       if (ev.affectsConfiguration(CONFIG_SECTION)) {
         vscode.window.visibleTextEditors.forEach((ed) => refresh(ed));
@@ -169,10 +170,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push({
     dispose: () => {
-      for (const t of debounceTimers.values()) {
-        clearTimeout(t);
-      }
-      debounceTimers.clear();
+      documentState.clearAll();
     },
   });
 
@@ -234,10 +232,7 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
-  for (const t of debounceTimers.values()) {
-    clearTimeout(t);
-  }
-  debounceTimers.clear();
+  documentState.clearAll();
 }
 
 function getEnabled(): boolean {
@@ -299,9 +294,15 @@ function refreshSchemaDiagnostics(
   collection: vscode.DiagnosticCollection,
   data: SchemaData,
 ): void {
+  if (document.isClosed) {
+    documentState.closeDocument(document.uri.toString(), () => {
+      collection.delete(document.uri);
+    });
+    return;
+  }
   if (!shouldDecorateDocument(document) || !getValidateEnabled()) {
     collection.delete(document.uri);
-    parsedRegionCache.delete(document.uri.toString());
+    documentState.deleteParsedRegions(document.uri.toString());
     return;
   }
 
@@ -311,7 +312,7 @@ function refreshSchemaDiagnostics(
     getValidateSeverity(),
     getIncludeGoogleRequired(),
   );
-  parsedRegionCache.set(document.uri.toString(), result.parsedRegions);
+  documentState.setParsedRegions(document, result.parsedRegions);
   collection.set(document.uri, result.diagnostics);
 }
 
@@ -387,16 +388,11 @@ function registerCodeActionProvider(schemaData: SchemaData): vscode.Disposable {
 }
 
 function getParsedRegions(document: vscode.TextDocument): ParsedJsonLdRegion[] {
-  const key = document.uri.toString();
-  const cached = parsedRegionCache.get(key);
-  if (cached) {
-    return cached;
-  }
-  const parsed = parseJsonLdRegions(
-    findJsonLdRegions(document.getText(), document.languageId, document.fileName),
+  return documentState.getParsedRegions(document, () =>
+    parseJsonLdRegions(
+      findJsonLdRegions(document.getText(), document.languageId, document.fileName),
+    ),
   );
-  parsedRegionCache.set(key, parsed);
-  return parsed;
 }
 
 function toDecoration(
